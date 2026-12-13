@@ -112,6 +112,23 @@ bool booked(const State& state, Number slotId) {
     });
 }
 
+// GoF Observer: the publisher reports that a slot became free.
+// The subscriber decides how the waitlist reacts in the same transaction.
+class SlotObserver {
+public:
+    virtual ~SlotObserver() = default;
+    virtual void freed(Slot& slot) const = 0;
+};
+
+class WaitlistObserver final : public SlotObserver {
+public:
+    void freed(Slot& slot) const override {
+        if (slot.offered || slot.waiting.empty()) return;
+        slot.offered = slot.waiting.front();
+        slot.waiting.erase(slot.waiting.begin());
+    }
+};
+
 class Storage {
 public:
     virtual ~Storage() = default;
@@ -122,6 +139,7 @@ public:
 class Clinic {
     Storage& storage_;
     State data_;
+    std::vector<const SlotObserver*> observers_;
 
     template<class Change>
     auto change(Change operation) {
@@ -138,8 +156,13 @@ class Clinic {
         return state.nextId++;
     }
 
+    void notifyFreed(Slot& slot) const {
+        for (const auto* observer : observers_) observer->freed(slot);
+    }
+
 public:
     explicit Clinic(Storage& storage) : storage_(storage), data_(storage.load()) {}
+    void subscribe(const SlotObserver& observer) { observers_.push_back(&observer); }
     const State& read() const { return data_; }
 
     Person savePerson(Role role, std::optional<Number> id, std::string name) {
@@ -225,13 +248,7 @@ public:
         return change([&](State& state) {
             auto& current = state.appointments.at(id);
             current.cancelled = true;
-#if LAB_STAGE == 2
-            auto& slot = state.slots.at(current.slotId);
-            if (!slot.offered && !slot.waiting.empty()) {
-                slot.offered = slot.waiting.front();
-                slot.waiting.erase(slot.waiting.begin());
-            }
-#endif
+            notifyFreed(state.slots.at(current.slotId));
             return current;
         });
     }
@@ -258,10 +275,7 @@ public:
             auto& current = state.slots.at(slotId);
             if (current.offered == patientId) {
                 current.offered.reset();
-                if (!current.waiting.empty()) {
-                    current.offered = current.waiting.front();
-                    current.waiting.erase(current.waiting.begin());
-                }
+                notifyFreed(current);
             } else {
                 current.waiting.erase(std::find(current.waiting.begin(), current.waiting.end(), patientId));
             }
@@ -660,11 +674,17 @@ void expect(ErrorKind kind, Action operation) {
 
 struct TestClinic {
     MemoryStorage storage;
+    WaitlistObserver observer;
     Clinic clinic{storage};
     Number doctor = clinic.savePerson(Role::doctor, {}, "Dr Demo").id;
     Number patient = clinic.savePerson(Role::patient, {}, "Anna").id;
     Number other = clinic.savePerson(Role::patient, {}, "Max").id;
     Number slot = clinic.saveSlot({}, doctor, "2030-01-15T10:30").id;
+    TestClinic() {
+#if LAB_STAGE == 2
+        clinic.subscribe(observer);
+#endif
+    }
 };
 
 void testSchedule() {
@@ -731,7 +751,11 @@ int main(int argc, char* argv[]) {
         const auto port = argc > 1 ? parsePositive(argv[1], "Invalid port") : 8081;
         if (port > 65535) throw std::runtime_error("Invalid port");
         JsonFile storage(argc > 2 ? argv[2] : "clinic.json");
+        WaitlistObserver waiting;
         Clinic clinic(storage);
+#if LAB_STAGE == 2
+        clinic.subscribe(waiting);
+#endif
         Api api(clinic);
         serve(api, static_cast<unsigned short>(port));
     } catch (const std::exception& e) {
