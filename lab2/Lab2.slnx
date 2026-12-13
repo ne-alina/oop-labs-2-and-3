@@ -1,0 +1,8 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="compositor.vcxproj" Id="6502f265-67e0-4055-ad7e-3a63a60954f0" />
+  <Project Path="dispatcher.vcxproj" Id="2e0addb6-aa17-4261-afb0-6c2b9aac6a69" />
+</Solution>

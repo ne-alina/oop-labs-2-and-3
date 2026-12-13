@@ -1,0 +1,6 @@
+# @self запускает диспетчер в режиме тестового процесса.
+@self --helper 0 900 1 "Long stdout" "Long stderr"
+@self --helper 7 50 1 "Short stdout" "Short stderr"
+nonexistent-lab2-program.exe
+@self --helper 0 0 12000 "Repeated stdout" "Separate stderr"
+@self --helper 0 0 0 "" ""
