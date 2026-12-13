@@ -1,0 +1,15 @@
+.vs/
+bin/
+obj/
+stage1/
+vendor/
+__pycache__/
+*.vcxproj.user
+*.exe
+*.pdb
+*.obj
+*.ppm
+*-report.txt
+clinic.json
+clinic.json.tmp
+clinic-backup*.json
